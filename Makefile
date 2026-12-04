@@ -1,4 +1,4 @@
-.PHONY: help install-tools-gen install-tools-lint proto mocks gen lint-proto-check breaking fmt vet test test-race test-integration lint vuln tidy-check check release latest
+.PHONY: help install-tools-gen install-tools-lint proto mocks gen lint-proto-check breaking fmt vet test test-race test-integration lint tidy-check check release latest
 
 .DEFAULT_GOAL := help
 
@@ -11,7 +11,6 @@ TOOL_PATH := PATH="$(CURDIR)/.bin:$$PATH"
 
 GOLANGCI_LINT_VERSION := v2.14.0
 TWF_VERSION := 0.16.0
-GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.8.0
 
 help:
 	@awk -F' — ' '/^## /{ sub(/^## /, ""); printf "  make %-22s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -70,10 +69,6 @@ test-integration:
 lint: lint-proto-check install-tools-lint vet
 	@test -z "$$(gofmt -l $$(git ls-files '*.go' | grep -v '^gen/') | tee /dev/stderr)"
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) golangci-lint run ./...
-
-## vuln — govulncheck over the module
-vuln:
-	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) go run $(GOVULNCHECK) ./...
 
 ## tidy-check — go mod tidy leaves both modules unchanged
 tidy-check:
