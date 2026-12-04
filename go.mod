@@ -1,6 +1,6 @@
 module github.com/metacensus/library-temporal-kube
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/cludden/protoc-gen-go-temporal v1.17.7
