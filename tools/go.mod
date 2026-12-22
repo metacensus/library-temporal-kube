@@ -2,7 +2,7 @@
 // inherit them. `make install-tools-gen` installs them into .bin.
 module github.com/metacensus/library-temporal-kube/tools
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	github.com/bufbuild/buf/cmd/buf
