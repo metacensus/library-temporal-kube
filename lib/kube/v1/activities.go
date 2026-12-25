@@ -292,8 +292,14 @@ func (a *Activities) statuses(ctx context.Context, ids []*pb.ResourceIdentifier)
 		c := condition(result.Status)
 		// kstatus calls an exited Pod Current whichever way it exited; a Pod
 		// that failed will not run without a change, which is what Failed means here.
-		if phase, _, _ := unstructured.NestedString(obj.Object, "status", "phase"); obj.GetKind() == "Pod" && phase == "Failed" {
-			c = pb.Condition_CONDITION_FAILED
+		if obj.GetKind() == "Pod" {
+			phase, _, err := unstructured.NestedString(obj.Object, "status", "phase")
+			if err != nil {
+				return nil, invalid(id.GetId(), "read pod phase: %v", err)
+			}
+			if phase == "Failed" {
+				c = pb.Condition_CONDITION_FAILED
+			}
 		}
 		out = append(out, &pb.ResourceStatus{Id: id.GetId(), Condition: c, Message: result.Message, Generation: obj.GetGeneration()})
 	}
