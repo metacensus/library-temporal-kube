@@ -1,4 +1,4 @@
-.PHONY: help install-tools-gen install-tools-lint proto mocks gen lint-proto-check breaking fmt vet test test-race test-integration lint tidy-check check release latest
+.PHONY: help static install-tools-gen install-tools-lint proto mocks gen lint-proto-check breaking fmt vet test test-race test-integration lint tidy-check check release latest
 
 .DEFAULT_GOAL := help
 
@@ -76,15 +76,18 @@ tidy-check:
 	@cd tools && GOTOOLCHAIN=$(GEN_TOOLCHAIN) go mod tidy
 	@git diff --exit-code -- go.mod go.sum tools/go.mod tools/go.sum || (echo 'go.mod dirty; run go mod tidy' && exit 1)
 
-## check — everything CI gates: lint, generated code fresh, twf, tidy, unit and integration tests
-check: lint
+## static — generated code fresh, tidy, lint, twf: every gate that needs no cluster
+static: install-tools-lint
 	@$(TOOL_PATH) buf generate
 	@git diff --exit-code -- gen proto || (echo 'proto gen dirty; run make proto' && exit 1)
 	@GOWORK=off GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) mockery
 	@git diff --exit-code -- mocks || (echo 'mocks dirty; run make mocks' && exit 1)
-	@npx -y @temporal-architect/twf@$(TWF_VERSION) check twf
 	@$(MAKE) tidy-check
-	@$(MAKE) test-integration
+	@$(MAKE) lint
+	@npx -y @temporal-architect/twf@$(TWF_VERSION) check twf
+
+## check — everything CI gates but breaking: static, then unit and integration tests
+check: static test-integration
 
 ## release — tag and push VERSION=x.y.z or the next TYPE=major|minor|patch; prompts unless YES=1
 release:
