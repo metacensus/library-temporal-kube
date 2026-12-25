@@ -468,6 +468,16 @@ func TestActivities_Ready(t *testing.T) {
 			},
 			errType: kube.ErrTypeFailed,
 		},
+		{
+			name: "error - a pod phase that is not a string is invalid",
+			setupMock: func(m *kubemocks.MockClient) {
+				obj := pod("Running", true)
+				obj.Object["status"].(map[string]any)["phase"] = int64(1)
+				m.EXPECT().Get(mock.Anything, gvkDeployment, "ns", "d").Return(deployment(1, 1, 1), nil)
+				m.EXPECT().Get(mock.Anything, gvkPod, "ns", "p").Return(obj, nil)
+			},
+			errType: kube.ErrTypeInvalid,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

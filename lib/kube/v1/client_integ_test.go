@@ -5,7 +5,7 @@ package kube
 import (
 	"context"
 	"fmt"
-	"os"
+	"io"
 	"path/filepath"
 	"testing"
 	"time"
@@ -42,35 +42,24 @@ func startK3s(t *testing.T) Client {
 	}
 	t.Cleanup(func() {
 		if t.Failed() {
-			if logs, err := container.Logs(ctx); err == nil {
-				defer logs.Close()
-				buf := make([]byte, 64<<10)
-				n, _ := logs.Read(buf)
-				t.Logf("k3s logs:\n%s", buf[:n])
-			}
+			logK3s(ctx, t, container)
 		}
-		_ = container.Terminate(ctx)
+		if err := container.Terminate(ctx); err != nil {
+			t.Errorf("terminate k3s: %v", err)
+		}
 	})
 
 	reader, err := container.CopyFileFromContainer(ctx, "/output/kubeconfig.yaml")
 	if err != nil {
 		t.Fatalf("copy kubeconfig: %v", err)
 	}
-	defer reader.Close()
-	raw, err := os.ReadFile("/dev/null")
+	raw, err := io.ReadAll(reader)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read kubeconfig: %v", err)
 	}
-	buf := make([]byte, 0, 8<<10)
-	for {
-		chunk := make([]byte, 4<<10)
-		n, rerr := reader.Read(chunk)
-		buf = append(buf, chunk[:n]...)
-		if rerr != nil {
-			break
-		}
+	if err := reader.Close(); err != nil {
+		t.Fatalf("close kubeconfig: %v", err)
 	}
-	raw = append(raw, buf...)
 	kubeconfig, err := clientcmd.Load(raw)
 	if err != nil {
 		t.Fatalf("parse kubeconfig: %v", err)
@@ -97,6 +86,24 @@ func startK3s(t *testing.T) Client {
 		t.Fatalf("new client: %v", err)
 	}
 	return c
+}
+
+// logK3s logs the first 64 KiB of the server's output, for a test that failed.
+func logK3s(ctx context.Context, t *testing.T, container testcontainers.Container) {
+	t.Helper()
+	logs, err := container.Logs(ctx)
+	if err != nil {
+		t.Logf("k3s logs: %v", err)
+		return
+	}
+	out, err := io.ReadAll(io.LimitReader(logs, 64<<10))
+	if err != nil {
+		t.Logf("read k3s logs: %v", err)
+	}
+	if err := logs.Close(); err != nil {
+		t.Logf("close k3s logs: %v", err)
+	}
+	t.Logf("k3s logs:\n%s", out)
 }
 
 func decode(t *testing.T, manifest string) *unstructured.Unstructured {
@@ -146,8 +153,8 @@ func TestClient_RealCluster(t *testing.T) {
 		if err != nil {
 			t.Fatalf("forced apply: %v", err)
 		}
-		if v, _, _ := unstructured.NestedString(applied.Object, "data", "k"); v != "two" {
-			t.Fatalf("apply did not land: %v", applied.Object["data"])
+		if v, _, err := unstructured.NestedString(applied.Object, "data", "k"); err != nil || v != "two" {
+			t.Fatalf("apply did not land: %v, %v", applied.Object["data"], err)
 		}
 		got, err := c.Get(ctx, schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}, "integ", "cm")
 		if err != nil || got.GetUID() != created.GetUID() {
@@ -186,7 +193,11 @@ func TestClient_RealCluster(t *testing.T) {
 			if err != nil {
 				t.Fatalf("get pod: %v", err)
 			}
-			if phase, _, _ := unstructured.NestedString(got.Object, "status", "phase"); phase == "Running" {
+			phase, _, err := unstructured.NestedString(got.Object, "status", "phase")
+			if err != nil {
+				t.Fatalf("pod phase: %v", err)
+			}
+			if phase == "Running" {
 				break
 			}
 			if time.Now().After(deadline) {
