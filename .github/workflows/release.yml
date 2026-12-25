@@ -18,7 +18,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: metacensus/skills/.github/workflows/verify-main-ci.yml@9b746af9178185b6d625a5d3aebb6f4d1cedc74d # main
+    uses: metacensus/skills/.github/workflows/verify-main-ci.yml@f81b0b9fb733ffd1097c3ea4320b9fdaefda7c6b # main
     with:
       workflow: main.yml
 
