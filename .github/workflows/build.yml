@@ -7,12 +7,15 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Check
+  static:
+    name: Static
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # make breaking compares against origin/main.
+          fetch-depth: 0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
@@ -20,8 +23,23 @@ jobs:
         with:
           path: .bin
           key: tools-${{ runner.os }}-${{ hashFiles('tools/go.sum', 'tools/go.mod', 'Makefile') }}
+      - run: make static
+      - if: github.event_name == 'pull_request'
+        run: make breaking
+      - name: No untracked files
+        run: git status --porcelain | tee /dev/stderr | test -z "$(cat)"
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
       # Must match startK3s's image. Its own step, so a registry failure isn't read as a test failure.
       - run: docker pull rancher/k3s:v1.31.4-k3s1
-      - run: make check
+      - run: make test-integration
       - name: No untracked files
         run: git status --porcelain | tee /dev/stderr | test -z "$(cat)"

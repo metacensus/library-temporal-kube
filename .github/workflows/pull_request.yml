@@ -15,26 +15,13 @@ jobs:
   build:
     uses: ./.github/workflows/build.yml
 
-  breaking:
-    name: Breaking
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          go-version-file: go.mod
-      - run: make breaking
-
   pull-request:
     name: Pull request success
-    needs: [build, breaking]
+    needs: [build]
     # A skipped required check reads as passing, so this runs and fails instead.
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - if: needs.build.result != 'success' || needs.breaking.result != 'success'
+      - if: needs.build.result != 'success'
         run: exit 1
