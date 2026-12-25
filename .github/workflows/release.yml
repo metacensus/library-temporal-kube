@@ -9,9 +9,21 @@ on:
 permissions:
   contents: read
 
-# A Go module publishes by tag alone; the release re-runs the gate at the
-# tagged commit so a consumer never pins a version that did not pass it.
+# A Go module publishes by tag alone; the release passes on main's run at the
+# tagged commit, and runs the gate itself when main has none, so a consumer
+# never pins a version that did not pass it.
 jobs:
+  verify-main:
+    name: Verify main
+    permissions:
+      actions: read
+      contents: read
+    uses: metacensus/skills/.github/workflows/verify-main-ci.yml@9b746af9178185b6d625a5d3aebb6f4d1cedc74d # main
+    with:
+      workflow: main.yml
+
   verify:
     name: Verify
+    needs: verify-main
+    if: needs.verify-main.outputs.found == 'false'
     uses: ./.github/workflows/build.yml
