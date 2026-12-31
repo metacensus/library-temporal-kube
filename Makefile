@@ -1,4 +1,4 @@
-.PHONY: help static install-tools-gen install-tools-lint proto mocks gen lint-proto-check breaking fmt vet test test-race test-integration lint tidy-check check release latest
+.PHONY: help static install-tools proto mocks gen lint-proto-check breaking fmt vet test test-race test-integration lint tidy-check check release latest
 
 .DEFAULT_GOAL := help
 
@@ -9,43 +9,34 @@ $(error could not read the Go version from go.mod; refusing to run unpinned)
 endif
 TOOL_PATH := PATH="$(CURDIR)/.bin:$$PATH"
 
-GOLANGCI_LINT_VERSION := v2.14.0
-WORKFLOWCHECK_VERSION := v0.7.0
 TWF_VERSION := 0.16.0
 
 help:
 	@awk -F' — ' '/^## /{ sub(/^## /, ""); printf "  make %-22s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-## install-tools-gen — install buf, protoc plugins and mockery from tools/go.mod into .bin
-install-tools-gen:
+## install-tools — install buf, the protoc plugins, mockery, golangci-lint and workflowcheck from tools/go.mod into .bin
+install-tools:
 	@mkdir -p .bin
 	@cd tools && GOWORK=off GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install tool
 
-## install-tools-lint — install golangci-lint and workflowcheck into .bin
-install-tools-lint: install-tools-gen
-	@test -x $(CURDIR)/.bin/golangci-lint || \
-		GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
-	@test -x $(CURDIR)/.bin/workflowcheck || \
-		GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install go.temporal.io/sdk/contrib/tools/workflowcheck@$(WORKFLOWCHECK_VERSION)
-
 ## proto — regenerate protobuf code
-proto: install-tools-gen
+proto: install-tools
 	@$(TOOL_PATH) buf generate
 
 ## mocks — regenerate mocks
-mocks: install-tools-gen
+mocks: install-tools
 	@GOWORK=off GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) mockery
 
 ## gen — proto + mocks
 gen: proto mocks
 
 ## lint-proto-check — buf lint and format check
-lint-proto-check: install-tools-gen
+lint-proto-check: install-tools
 	@$(TOOL_PATH) buf lint
 	@$(TOOL_PATH) buf format -d --exit-code
 
 ## breaking — buf breaking against origin/main
-breaking: install-tools-gen
+breaking: install-tools
 	@$(TOOL_PATH) buf breaking --against '.git#ref=origin/main'
 
 ## fmt — rewrite with gofmt (skip gen/)
@@ -69,7 +60,7 @@ test-integration:
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) go test -race -tags=integration -count=1 ./...
 
 ## lint — proto lint, fmt check, vet, golangci-lint, workflowcheck
-lint: lint-proto-check install-tools-lint vet
+lint: lint-proto-check install-tools vet
 	@test -z "$$(gofmt -l $$(git ls-files '*.go' | grep -v '^gen/') | tee /dev/stderr)"
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) golangci-lint run ./...
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) workflowcheck ./...
@@ -81,7 +72,7 @@ tidy-check:
 	@git diff --exit-code -- go.mod go.sum tools/go.mod tools/go.sum || (echo 'go.mod dirty; run go mod tidy' && exit 1)
 
 ## static — generated code fresh, tidy, lint, twf: every gate that needs no cluster
-static: install-tools-lint
+static: install-tools
 	@$(TOOL_PATH) buf generate
 	@git diff --exit-code -- gen proto || (echo 'proto gen dirty; run make proto' && exit 1)
 	@GOWORK=off GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) mockery

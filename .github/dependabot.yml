@@ -6,6 +6,8 @@ updates:
       - /tools
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "github.com/metacensus/*"
     groups:
       go-modules:
         applies-to: version-updates
